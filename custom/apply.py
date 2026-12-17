@@ -9,7 +9,7 @@ rhwp-studio를 `RHWP_WITHOUT_HWPCTRL=1 npx vite build --base ./ --outDir dist-re
 하는 일
 1. 불필요 파일 제거(samples/, *.d.ts)
 2. manifest.webmanifest: 이름, start_url·scope './', 파일 연결을 .hwp/.hwpx로 나누고 문서 아이콘 지정
-3. index.html: 제목, 설치 창 스크립트(head.html), 도구 메뉴 항목(menu.html),
+3. index.html: 제목, 수식 글꼴 대체 표시 보정(eqfix.html), 설치 창 스크립트(head.html), 도구 메뉴 항목(menu.html),
    안내창·업데이트 알림(body.html, update.html) 삽입, 버전 문자열 기록
 4. sw.js: 수정한 index.html·manifest의 precache revision(md5) 갱신
 """
@@ -63,7 +63,7 @@ def main(dist, version):
         if s.count(need) != 1:
             sys.exit(f'index.html 구조가 바뀌었습니다: {what}을(를) 찾지 못했습니다. 삽입 위치를 다시 확인하세요.')
     s = re.sub(r'<title>[^<]*</title>', '<title>웹 한글 편집기</title>', s, count=1)
-    s = s.replace('</head>', block('head.html') + '</head>', 1)
+    s = s.replace('</head>', block('eqfix.html') + block('head.html') + '</head>', 1)
     s = s.replace(TOOL_ITEM, TOOL_ITEM + block('menu.html'), 1)
     s = s.replace('</body>', block('body.html') + block('update.html') + '</body>', 1)
     s = s.replace('__AW_RHWP_VERSION__', version)

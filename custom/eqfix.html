@@ -1,0 +1,141 @@
+<script>
+/* aw: 수식 글꼴 대체 표시 보정 (rhwp 0.9.x)
+   rhwp 0.9.x는 수식의 숫자·기호를 한컴 수식 글꼴(HyhwpEQ/HancomEQN)의 사설 문자 코드(U+E000~)로 그린다.
+   PC용 렌더러에는 글꼴이 없을 때 원래 문자로 되돌리는 처리(semantic_fallback_glyph)가 있으나
+   웹 캔버스 경로에는 없어 □로 보인다. 이 스크립트는 같은 코드표로 웹 캔버스에서 되돌린다.
+   - 수식 글꼴로 지정된 글자만 바꾼다(본문의 다른 사설 문자는 건드리지 않음).
+   - 실제 수식 글꼴이 설치·적용된 경우에는 바꾸지 않는다.
+   코드표 출처: rhwp src/renderer/equation/hancom_glyphs.rs glyph() */
+(function () {
+  var C = window.CanvasRenderingContext2D;
+  if (!C || window.__awEqFix) return;
+  window.__awEqFix = true;
+  var P = C.prototype;
+  var odp = Object.defineProperty;
+  var raw = Object.getOwnPropertyDescriptor(P, 'font');
+  if (!raw || !raw.get || !raw.set) return;
+  var EQ = /(^|[\s,"'])(HyhwpEQ|HancomEQN)(?=$|[\s,"'])/i;
+  var MATH_FONTS = '"Times New Roman", "Cambria Math", Cambria, "Noto Serif", "DejaVu Serif", "Noto Serif KR", Batang, serif';
+
+  /* 사설 코드 → [원래 문자, 이탤릭 여부, 원래 글꼴의 전진폭(1/1024 em, 0이면 제한 없음)] */
+  var M = {};
+  function add(code, ch, italic, adv) { M[String.fromCharCode(code)] = [ch, !!italic, adv || 0]; }
+  var IU = [768, 725, 739, 782, 696, 667, 803, 768, 369, 526, 795, 640, 938, 768, 795, 696, 795, 753, 568, 739, 768, 768, 1051, 768, 768, 625];
+  var IL = [541, 439, 442, 532, 476, 553, 487, 590, 352, 421, 532, 305, 899, 614, 496, 515, 457, 462, 480, 369, 585, 496, 732, 585, 502, 476];
+  var i;
+  for (i = 0; i < 26; i++) {
+    add(0xE000 + i, String.fromCharCode(65 + i), false, IU[i]);   // 이탤릭 대문자(기울임은 엔진이 따로 적용)
+    add(0xE0E5 + i, String.fromCharCode(97 + i), true, IL[i]);    // 이탤릭 소문자
+  }
+  add(0xE03D, '0', false, 512);
+  for (i = 1; i <= 9; i++) add(0xE033 + i, String(i), false, 512);
+  [[0xE053, '.', 283], [0xE048, '+', 795], [0xE046, '\u2212', 774], [0xE047, '=', 795], [0xE04F, ':', 283],
+   [0xE055, '<', 864], [0xE056, '>', 864], [0xE052, ',', 283], [0xE044, '(', 398], [0xE045, ')', 398],
+   [0xE050, '\u2032', 163], [0xE042, '%', 1024], [0xE067, '\u2211', 0], [0xE068, '\u220F', 0]]
+    .forEach(function (p) { add(p[0], p[1], false, p[2]); });
+  var gl = '\u03B1\u03B2\u03B3\u03B4\u03B5\u03B6\u03B7\u03B8\u03B9\u03BA\u03BB\u03BC\u03BD\u03BE\u03BF\u03C0\u03C1\u03C3\u03C4\u03C5\u03C6\u03C7\u03C8\u03C9';
+  var gu = '\u0391\u0392\u0393\u0394\u0395\u0396\u0397\u0398\u0399\u039A\u039B\u039C\u039D\u039E\u039F\u03A0\u03A1\u03A3\u03A4\u03A5\u03A6\u03A7\u03A8\u03A9';
+  for (i = 0; i < 24; i++) { add(0xE09D + i, gl.charAt(i), true); add(0xE085 + i, gu.charAt(i), false); }
+
+  /* 수식 글꼴이 이 PC에 실제로 있는지: 사설 문자의 폭이 대체 글꼴과 다르면 있는 것으로 본다 */
+  var availCache = {};
+  function available(family) {
+    var key = family.toLowerCase();
+    if (key in availCache) return availCache[key];
+    var ok = false;
+    try {
+      var c = document.createElement('canvas').getContext('2d');
+      var probe = '\uE047\uE048\uE03D\uE034\uE000';
+      ['monospace', 'serif'].forEach(function (fb) {
+        raw.set.call(c, '40px "' + family + '", ' + fb);
+        var a = c.measureText(probe).width;
+        raw.set.call(c, '40px ' + fb);
+        if (Math.abs(a - c.measureText(probe).width) > 0.5) ok = true;
+      });
+    } catch (e) { ok = false; }
+    return (availCache[key] = ok);
+  }
+
+  /* 호출자가 지정한 원래 글꼴(rhwp 편집기가 바꾸기 전)을 기록한다 */
+  var depth = 0;
+  function wrapFont() {
+    var inner = Object.getOwnPropertyDescriptor(P, 'font');
+    var d = {
+      configurable: true, enumerable: inner.enumerable,
+      get: function () { return inner.get.call(this); },
+      set: function (v) {
+        if (depth === 0) this.__awEq = EQ.test(String(v));
+        depth++;
+        try { inner.set.call(this, v); } finally { depth--; }
+      }
+    };
+    d.__aw = true;
+    odp(P, 'font', d);
+  }
+  Object.defineProperty = function (o, k, d) {
+    var r = odp.apply(this, arguments);
+    if (o === P && k === 'font' && !(d && d.__aw)) wrapFont();   // 편집기가 font를 다시 감싸면 그 바깥에서 다시 감싼다
+    return r;
+  };
+  wrapFont();
+
+  /* save/restore로 글꼴이 되돌아갈 때 표시도 함께 되돌린다 */
+  var save = P.save, restore = P.restore;
+  P.save = function () { (this.__awStack || (this.__awStack = [])).push(!!this.__awEq); return save.apply(this, arguments); };
+  P.restore = function () { var s = this.__awStack; if (s && s.length) this.__awEq = s.pop(); return restore.apply(this, arguments); };
+
+  /* 인쇄: 편집기는 인쇄용 SVG를 DOMParser로 읽는다. 수식 글꼴 지정 글자를 같은 방식으로 되돌린다.
+     원래 전진폭(textLength)에 맞춰 그려 옆 글자와 겹치지 않게 한다. */
+  if (window.DOMParser) {
+    var parse = DOMParser.prototype.parseFromString;
+    var TEXT = /<text\b([^>]*\bfont-family="(HyhwpEQ|HancomEQN)\b[^"]*"[^>]*)>([^<]*)<\/text>/gi;
+    var decode = function (s) {
+      return s.replace(/&#x([0-9a-f]+);/gi, function (_, h) { return String.fromCharCode(parseInt(h, 16)); })
+              .replace(/&#(\d+);/g, function (_, d) { return String.fromCharCode(+d); });
+    };
+    var fixSvg = function (svg) {
+      return svg.replace(TEXT, function (all, attrs, family, body) {
+        if (available(family)) return all;
+        var chars = decode(body);
+        var out = '', italic = false, adv = 0;
+        for (var k = 0; k < chars.length; k++) {
+          var m = M[chars.charAt(k)];
+          if (!m) return all;                      // 표에 없는 글자가 섞이면 손대지 않는다
+          out += m[0]; italic = italic || m[1]; adv += m[2];
+        }
+        var size = parseFloat((attrs.match(/\bfont-size="([\d.]+)"/) || [])[1]);
+        var a = attrs.replace(/\bfont-family="[^"]*"/, 'font-family=\'' + MATH_FONTS + '\'');
+        if (italic && !/font-style=/.test(a)) a += ' font-style="italic"';
+        if (chars.length === 1 && adv && size > 0) a += ' textLength="' + (size * adv / 1024).toFixed(2) + '" lengthAdjust="spacingAndGlyphs"';
+        return '<text' + a + '>' + out.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</text>';
+      });
+    };
+    DOMParser.prototype.parseFromString = function (str, type) {
+      if (typeof str === 'string' && /svg/i.test(String(type)) && EQ.test(str)) str = fixSvg(str);
+      return parse.call(this, str, type);
+    };
+  }
+
+  var fill = P.fillText;
+  P.fillText = function (t, x, y, w) {
+    var m = this.__awEq && typeof t === 'string' && t.length === 1 && M[t];
+    if (m) {
+      var cur = raw.get.call(this);
+      var named = cur.match(EQ);
+      if (!(named && available(named[2]))) {
+        /* 대체 글꼴의 글자가 원래 전진폭보다 넓으면 그 폭에 맞춰 눌러 그린다(옆 글자와 겹침 방지) */
+        var px = parseFloat((cur.match(/([\d.]+)px/) || [])[1]);
+        var limit = m[2] && px > 0 ? px * m[2] / 1024 : 0;
+        if (arguments.length > 3 && w > 0) limit = limit ? Math.min(limit, w) : w;
+        var args = limit ? [m[0], x, y, limit] : [m[0], x, y];
+        /* 수식 글꼴과 모양이 비슷한 세리프 글꼴로 그린다. 굵기는 유지하고 소문자 변수는 이탤릭 */
+        var style = (cur.match(/^(.*?)([\d.]+px)/) || [])[1] || '';
+        style = style.replace(/\b(italic|oblique)\b/gi, '').trim();
+        raw.set.call(this, (m[1] ? 'italic ' : '') + (style ? style + ' ' : '') + (px > 0 ? px : 16) + 'px ' + MATH_FONTS);
+        try { return fill.apply(this, args); } finally { raw.set.call(this, cur); }
+      }
+    }
+    return fill.apply(this, arguments);
+  };
+})();
+</script>
