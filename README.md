@@ -3,7 +3,7 @@
 브라우저에서 HWP·HWPX 문서를 열고 편집·저장하는 웹앱(PWA)입니다.
 주소: https://hwp.activewith.net
 
-- 편집 엔진·UI: [rhwp](https://github.com/edwardkim/rhwp) v0.9.2 (MIT, Edward Kim) 정적 빌드
+- 편집 엔진·UI: [rhwp](https://github.com/edwardkim/rhwp) v0.9.3 (MIT, Edward Kim) 정적 빌드
 - 문서는 브라우저 안에서만 처리되며 서버로 전송되지 않습니다.
 - 휴대폰: 주소 접속 후 브라우저 메뉴의 "홈 화면에 추가"(iOS Safari는 공유 → 홈 화면에 추가)로 앱처럼 설치. 설치 후 오프라인에서도 동작합니다.
 
