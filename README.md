@@ -32,6 +32,7 @@ python3 <이 저장소>/custom/apply.py dist-rel $V      # 사용자 수정 일�
 ```
 그다음 이 저장소의 파일을 `dist-rel` 내용으로 바꾸되 아래 파일은 유지합니다.
 - `CNAME`, `.nojekyll`, `README.md`, `custom/`, `icons/file-*.png`, `tools/hwp-icon-set.zip`
+- `aw/` (conv.activewith.net의 HWP→PDF 글자 층용 나눔고딕 TTF와 OFL 라이선스)
 - `LICENSE-rhwp.txt`(rhwp `LICENSE`), `notices/`(npm 패키지의 `notices/` 폴더로 교체)
 
 업데이트 후 확인: HWP·HWPX 열기·저장, 오프라인 실행, 도구 메뉴 항목, conv.activewith.net(AWconv)의 HWP 변환 탭.
